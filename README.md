@@ -2,12 +2,12 @@
 
 A tiny original browser game lands here every day.
 
-- Latest: [Orbit Drift (2026-11-28)](games/2026-11-28/index.html)
+- Latest: [Phase Slip (2026-11-29)](games/2026-11-29/index.html)
 
 Open the HTML file, or download it and open it in a browser.
 
-## Orbit Drift
+## Phase Slip
 
-A/D or Left/Right change spin speed. W/S or Up/Down change orbit radius. Space reverse spin. Collect green orbs. Avoid red hazards. R restart.
+WASD or arrows move. Space toggle phase (ghost: invulnerable but can't collect). Collect green orbs while solid. Avoid red hazards. R restart.
 
-Previous: [Gravity Flip (2026-11-27)](games/2026-11-27/index.html)
+Previous: [Orbit Drift (2026-11-28)](games/2026-11-28/index.html)

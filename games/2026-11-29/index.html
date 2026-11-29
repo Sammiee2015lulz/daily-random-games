@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase Slip — 2026-11-29</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e0e8ff; font-family: system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  canvas { background: radial-gradient(ellipse at center, #1a2332, #070b12); border-radius: 12px; box-shadow: 0 0 40px #000c; max-width: 96vw; max-height: 80vh; }
+  #hud { position: fixed; top: 12px; left: 16px; font-size: 14px; }
+  #help { position: fixed; bottom: 12px; left: 16px; opacity: .75; font-size: 13px; max-width: 90vw; }
+</style>
+</head>
+<body>
+<div id="hud">Phase Slip</div>
+<div id="help">WASD or arrows move. Space toggle phase (ghost: invulnerable but can't collect). Collect green orbs while solid. Avoid red hazards. R restart.</div>
+<canvas id="c" width="520" height="480"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const W = 520, H = 480;
+let best = Number(localStorage.getItem('phase-slip-best') || 0);
+let player, orbs, hazards, score, alive, frame, keys = {}, phased;
+
+function reset() {
+  player = { x: W / 2, y: H / 2, r: 12, vx: 0, vy: 0 };
+  orbs = [];
+  hazards = [];
+  score = 0;
+  alive = true;
+  frame = 0;
+  phased = false;
+  for (let i = 0; i < 7; i++) spawnOrb();
+  for (let i = 0; i < 4; i++) spawnHazard();
+}
+function spawnOrb() {
+  orbs.push({
+    x: 40 + Math.random() * (W - 80),
+    y: 40 + Math.random() * (H - 80),
+    r: 6,
+    vx: (Math.random() - 0.5) * 0.5,
+    vy: (Math.random() - 0.5) * 0.5
+  });
+}
+function spawnHazard() {
+  const side = Math.floor(Math.random() * 4);
+  let x, y;
+  if (side === 0) { x = Math.random() * W; y = -20; }
+  else if (side === 1) { x = W + 20; y = Math.random() * H; }
+  else if (side === 2) { x = Math.random() * W; y = H + 20; }
+  else { x = -20; y = Math.random() * H; }
+  const ang = Math.atan2(player.y - y, player.x - x) + (Math.random() - 0.5) * 0.8;
+  const spd = 0.8 + Math.random() * 0.7;
+  hazards.push({ x, y, r: 9 + Math.random() * 4, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd });
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ' || k === 'spacebar') {
+    e.preventDefault();
+    if (alive) phased = !phased;
+  }
+  if (k === 'r') reset();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function update() {
+  if (!alive) return;
+  frame++;
+  score += 0.04;
+
+  const acc = phased ? 0.35 : 0.55;
+  if (keys['arrowleft'] || keys['a']) player.vx -= acc;
+  if (keys['arrowright'] || keys['d']) player.vx += acc;
+  if (keys['arrowup'] || keys['w']) player.vy -= acc;
+  if (keys['arrowdown'] || keys['s']) player.vy += acc;
+  player.vx *= 0.92;
+  player.vy *= 0.92;
+  player.x += player.vx;
+  player.y += player.vy;
+
+  if (player.x < player.r) { player.x = player.r; player.vx *= -0.4; }
+  if (player.x > W - player.r) { player.x = W - player.r; player.vx *= -0.4; }
+  if (player.y < player.r) { player.y = player.r; player.vy *= -0.4; }
+  if (player.y > H - player.r) { player.y = H - player.r; player.vy *= -0.4; }
+
+  for (const o of orbs) {
+    o.x += o.vx;
+    o.y += o.vy;
+    if (o.x < o.r || o.x > W - o.r) o.vx *= -1;
+    if (o.y < o.r || o.y > H - o.r) o.vy *= -1;
+  }
+  for (let i = orbs.length - 1; i >= 0; i--) {
+    const o = orbs[i];
+    if (!phased && Math.hypot(player.x - o.x, player.y - o.y) < player.r + o.r + 2) {
+      score += 18;
+      orbs.splice(i, 1);
+      spawnOrb();
+    }
+  }
+  if (orbs.length < 6) spawnOrb();
+
+  for (const hz of hazards) {
+    hz.x += hz.vx;
+    hz.y += hz.vy;
+    if (hz.x < -40 || hz.x > W + 40 || hz.y < -40 || hz.y > H + 40) {
+      // respawn from edge
+      const side = Math.floor(Math.random() * 4);
+      if (side === 0) { hz.x = Math.random() * W; hz.y = -20; }
+      else if (side === 1) { hz.x = W + 20; hz.y = Math.random() * H; }
+      else if (side === 2) { hz.x = Math.random() * W; hz.y = H + 20; }
+      else { hz.x = -20; hz.y = Math.random() * H; }
+      const ang = Math.atan2(player.y - hz.y, player.x - hz.x) + (Math.random() - 0.5) * 1.0;
+      const spd = 0.9 + Math.random() * 0.8;
+      hz.vx = Math.cos(ang) * spd;
+      hz.vy = Math.sin(ang) * spd;
+    }
+    if (!phased && Math.hypot(player.x - hz.x, player.y - hz.y) < player.r + hz.r - 1) {
+      alive = false;
+    }
+  }
+  if (frame % 160 === 0 && hazards.length < 6) spawnHazard();
+
+  if (Math.floor(score) > best) {
+    best = Math.floor(score);
+    localStorage.setItem('phase-slip-best', String(best));
+  }
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  for (const hz of hazards) {
+    ctx.fillStyle = '#f87171';
+    ctx.shadowColor = '#f87171';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  for (const o of orbs) {
+    ctx.fillStyle = '#6ee7b7';
+    ctx.shadowColor = '#6ee7b7';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  ctx.globalAlpha = phased ? 0.45 : 1;
+  ctx.fillStyle = alive ? (phased ? '#a78bfa' : '#60a5fa') : '#555';
+  ctx.shadowColor = alive ? (phased ? '#a78bfa' : '#60a5fa') : '#000';
+  ctx.shadowBlur = alive ? 16 : 0;
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+
+  const mode = phased ? 'phased' : 'solid';
+  hud.textContent = 'Phase Slip — ' + mode + ' — score ' + Math.floor(score) + ' — best ' + best + (alive ? '' : ' — hit, press R');
+}
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+reset();
+loop();
+</script>
+</body>
+</html>
