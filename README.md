@@ -2,12 +2,12 @@
 
 A tiny original browser game lands here every day.
 
-- Latest: [Phase Slip (2026-11-29)](games/2026-11-29/index.html)
+- Latest: [Grapple Grab (2026-11-30)](games/2026-11-30/index.html)
 
 Open the HTML file, or download it and open it in a browser.
 
-## Phase Slip
+## Grapple Grab
 
-WASD or arrows move. Space toggle phase (ghost: invulnerable but can't collect). Collect green orbs while solid. Avoid red hazards. R restart.
+WASD or arrows move & face. Space fire grapple (pulls you to first hit). Collect green orbs. Avoid red hazards. R restart.
 
-Previous: [Orbit Drift (2026-11-28)](games/2026-11-28/index.html)
+Previous: [Phase Slip (2026-11-29)](games/2026-11-29/index.html)

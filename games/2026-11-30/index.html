@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grapple Grab — 2026-11-30</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e0e8ff; font-family: system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  canvas { background: radial-gradient(ellipse at center, #1a2332, #070b12); border-radius: 12px; box-shadow: 0 0 40px #000c; max-width: 96vw; max-height: 80vh; }
+  #hud { position: fixed; top: 12px; left: 16px; font-size: 14px; }
+  #help { position: fixed; bottom: 12px; left: 16px; opacity: .75; font-size: 13px; max-width: 90vw; }
+</style>
+</head>
+<body>
+<div id="hud">Grapple Grab</div>
+<div id="help">WASD or arrows move & face. Space fire grapple (pulls you to first hit). Collect green orbs. Avoid red hazards. R restart.</div>
+<canvas id="c" width="520" height="480"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const W = 520, H = 480;
+let best = Number(localStorage.getItem('grapple-grab-best') || 0);
+let player, orbs, hazards, score, alive, frame, keys = {}, facing, grapple, cooldown, pulling;
+
+function reset() {
+  player = { x: W / 2, y: H / 2, r: 12, vx: 0, vy: 0 };
+  orbs = [];
+  hazards = [];
+  score = 0;
+  alive = true;
+  frame = 0;
+  facing = 0; // radians
+  grapple = null;
+  cooldown = 0;
+  pulling = false;
+  for (let i = 0; i < 7; i++) spawnOrb();
+  for (let i = 0; i < 3; i++) spawnHazard();
+}
+function spawnOrb() {
+  orbs.push({
+    x: 40 + Math.random() * (W - 80),
+    y: 40 + Math.random() * (H - 80),
+    r: 6 + Math.random() * 2,
+    vx: (Math.random() - 0.5) * 0.4,
+    vy: (Math.random() - 0.5) * 0.4
+  });
+}
+function spawnHazard() {
+  hazards.push({
+    x: 50 + Math.random() * (W - 100),
+    y: 50 + Math.random() * (H - 100),
+    r: 9 + Math.random() * 3,
+    vx: (Math.random() - 0.5) * 1.0,
+    vy: (Math.random() - 0.5) * 1.0
+  });
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ' || k === 'spacebar') {
+    e.preventDefault();
+    if (alive && cooldown <= 0 && !grapple && !pulling) {
+      grapple = { x: player.x, y: player.y, vx: Math.cos(facing) * 8, vy: Math.sin(facing) * 8, life: 60 };
+      cooldown = 40;
+    }
+  }
+  if (k === 'r') reset();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function update() {
+  if (!alive) return;
+  frame++;
+  score += 0.03;
+  if (cooldown > 0) cooldown--;
+
+  // movement & facing
+  let dx = 0, dy = 0;
+  if (keys['arrowleft'] || keys['a']) dx -= 1;
+  if (keys['arrowright'] || keys['d']) dx += 1;
+  if (keys['arrowup'] || keys['w']) dy -= 1;
+  if (keys['arrowdown'] || keys['s']) dy += 1;
+  if (dx || dy) {
+    const len = Math.hypot(dx, dy) || 1;
+    player.vx += (dx / len) * 0.45;
+    player.vy += (dy / len) * 0.45;
+    facing = Math.atan2(dy, dx);
+  }
+  if (!pulling) {
+    player.vx *= 0.88;
+    player.vy *= 0.88;
+    player.x += player.vx;
+    player.y += player.vy;
+  }
+  player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+  player.y = Math.max(player.r, Math.min(H - player.r, player.y));
+
+  // grapple projectile
+  if (grapple) {
+    grapple.x += grapple.vx;
+    grapple.y += grapple.vy;
+    grapple.life--;
+    let hit = false;
+    // check walls
+    if (grapple.x < 10 || grapple.x > W - 10 || grapple.y < 10 || grapple.y > H - 10) {
+      startPull(grapple.x, grapple.y, false);
+      hit = true;
+    }
+    // check orbs
+    if (!hit) {
+      for (let i = orbs.length - 1; i >= 0; i--) {
+        const o = orbs[i];
+        if (Math.hypot(grapple.x - o.x, grapple.y - o.y) < o.r + 4) {
+          startPull(o.x, o.y, true);
+          orbs.splice(i, 1);
+          spawnOrb();
+          score += 25;
+          hit = true;
+          break;
+        }
+      }
+    }
+    // check hazards (die)
+    if (!hit) {
+      for (const hz of hazards) {
+        if (Math.hypot(grapple.x - hz.x, grapple.y - hz.y) < hz.r + 4) {
+          alive = false;
+          grapple = null;
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (grapple && grapple.life <= 0) grapple = null;
+  }
+
+  // pulling
+  if (pulling) {
+    const tx = pulling.x, ty = pulling.y;
+    const dxp = tx - player.x, dyp = ty - player.y;
+    const dist = Math.hypot(dxp, dyp);
+    if (dist < 8) {
+      player.x = tx;
+      player.y = ty;
+      pulling = false;
+      player.vx = 0;
+      player.vy = 0;
+    } else {
+      player.x += (dxp / dist) * 6.5;
+      player.y += (dyp / dist) * 6.5;
+    }
+  }
+
+  // orbs drift
+  for (const o of orbs) {
+    o.x += o.vx;
+    o.y += o.vy;
+    if (o.x < o.r || o.x > W - o.r) o.vx *= -1;
+    if (o.y < o.r || o.y > H - o.r) o.vy *= -1;
+  }
+
+  // hazards
+  for (const hz of hazards) {
+    hz.x += hz.vx;
+    hz.y += hz.vy;
+    if (hz.x < hz.r || hz.x > W - hz.r) hz.vx *= -1;
+    if (hz.y < hz.r || hz.y > H - hz.r) hz.vy *= -1;
+    if (!pulling && Math.hypot(player.x - hz.x, player.y - hz.y) < player.r + hz.r - 1) {
+      alive = false;
+    }
+  }
+  if (frame % 240 === 0 && hazards.length < 5) spawnHazard();
+
+  // proximity collect as bonus
+  for (let i = orbs.length - 1; i >= 0; i--) {
+    const o = orbs[i];
+    if (Math.hypot(player.x - o.x, player.y - o.y) < player.r + o.r) {
+      score += 12;
+      orbs.splice(i, 1);
+      spawnOrb();
+    }
+  }
+  if (orbs.length < 6) spawnOrb();
+
+  if (Math.floor(score) > best) {
+    best = Math.floor(score);
+    localStorage.setItem('grapple-grab-best', String(best));
+  }
+}
+function startPull(x, y, isOrb) {
+  pulling = { x: Math.max(player.r, Math.min(W - player.r, x)), y: Math.max(player.r, Math.min(H - player.r, y)) };
+  grapple = null;
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // facing indicator
+  if (alive) {
+    ctx.strokeStyle = 'rgba(96,165,250,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(player.x + Math.cos(facing) * 28, player.y + Math.sin(facing) * 28);
+    ctx.stroke();
+  }
+
+  // grapple line
+  if (grapple) {
+    ctx.strokeStyle = '#a78bfa';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(grapple.x, grapple.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#a78bfa';
+    ctx.beginPath();
+    ctx.arc(grapple.x, grapple.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (pulling) {
+    ctx.strokeStyle = '#c4b5fd';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(pulling.x, pulling.y);
+    ctx.stroke();
+  }
+
+  for (const hz of hazards) {
+    ctx.fillStyle = '#f87171';
+    ctx.shadowColor = '#f87171';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  for (const o of orbs) {
+    ctx.fillStyle = '#6ee7b7';
+    ctx.shadowColor = '#6ee7b7';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  ctx.fillStyle = alive ? (pulling ? '#c4b5fd' : '#60a5fa') : '#555';
+  ctx.shadowColor = alive ? (pulling ? '#c4b5fd' : '#60a5fa') : '#000';
+  ctx.shadowBlur = alive ? 16 : 0;
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  if (cooldown > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(player.x - 14, player.y - player.r - 8, 28 * (1 - cooldown / 40), 3);
+  }
+
+  const state = pulling ? 'pulling' : (grapple ? 'hooking' : (cooldown > 0 ? 'cooling' : 'ready'));
+  hud.textContent = 'Grapple Grab — ' + state + ' — score ' + Math.floor(score) + ' — best ' + best + (alive ? '' : ' — hit, press R');
+}
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+reset();
+loop();
+</script>
+</body>
+</html>
