@@ -2,12 +2,12 @@
 
 A tiny original browser game lands here every day.
 
-- Latest: [Grapple Grab (2026-11-30)](games/2026-11-30/index.html)
+- Latest: [Pulse Bounce (2026-12-01)](games/2026-12-01/index.html)
 
 Open the HTML file, or download it and open it in a browser.
 
-## Grapple Grab
+## Pulse Bounce
 
-WASD or arrows move & face. Space fire grapple (pulls you to first hit). Collect green orbs. Avoid red hazards. R restart.
+A/D or Left/Right move. Space pulse (boost bounce near floor). Collect green orbs. Avoid red hazards. R restart.
 
-Previous: [Phase Slip (2026-11-29)](games/2026-11-29/index.html)
+Previous: [Grapple Grab (2026-11-30)](games/2026-11-30/index.html)
