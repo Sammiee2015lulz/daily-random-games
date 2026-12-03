@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnet Catch — 2026-12-03</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e0e8ff; font-family: system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  canvas { background: radial-gradient(ellipse at center, #1a2332, #070b12); border-radius: 12px; box-shadow: 0 0 40px #000c; max-width: 96vw; max-height: 80vh; }
+  #hud { position: fixed; top: 12px; left: 16px; font-size: 14px; }
+  #help { position: fixed; bottom: 12px; left: 16px; opacity: .75; font-size: 13px; max-width: 90vw; }
+</style>
+</head>
+<body>
+<div id="hud">Magnet Catch</div>
+<div id="help">A/D or Left/Right move. Hold Space for magnet. Collect green orbs. Avoid red hazards. R restart.</div>
+<canvas id="c" width="520" height="480"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const W = 520, H = 480;
+let best = Number(localStorage.getItem('magnet-catch-best') || 0);
+let player, items, score, alive, frame, keys = {}, magnetOn, magnetEnergy;
+
+function reset() {
+  player = { x: W / 2, y: H - 40, r: 18, w: 48, h: 16 };
+  items = [];
+  score = 0;
+  alive = true;
+  frame = 0;
+  magnetOn = false;
+  magnetEnergy = 100;
+  for (let i = 0; i < 4; i++) spawnItem(true);
+}
+function spawnItem(forceGreen = false) {
+  const isOrb = forceGreen || Math.random() < 0.65;
+  items.push({
+    x: 30 + Math.random() * (W - 60),
+    y: -20 - Math.random() * 100,
+    r: isOrb ? 7 : 9 + Math.random() * 3,
+    vy: 1.2 + Math.random() * 1.4,
+    vx: (Math.random() - 0.5) * 0.4,
+    isOrb: isOrb
+  });
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ' || k === 'spacebar') e.preventDefault();
+  if (k === 'r') reset();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function update() {
+  if (!alive) return;
+  frame++;
+  score += 0.05;
+  magnetOn = !!(keys[' '] || keys['spacebar']) && magnetEnergy > 0;
+  if (magnetOn) {
+    magnetEnergy = Math.max(0, magnetEnergy - 0.35);
+  } else {
+    magnetEnergy = Math.min(100, magnetEnergy + 0.18);
+  }
+
+  if (keys['arrowleft'] || keys['a']) player.x -= 4.2;
+  if (keys['arrowright'] || keys['d']) player.x += 4.2;
+  player.x = Math.max(player.w / 2 + 4, Math.min(W - player.w / 2 - 4, player.x));
+
+  if (frame % 28 === 0) spawnItem();
+
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (magnetOn && Math.abs(it.x - player.x) < 140 && it.y > player.y - 220) {
+      const dx = player.x - it.x;
+      const dy = (player.y - 10) - it.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const pull = 0.18;
+      it.vx += (dx / dist) * pull;
+      it.vy += (dy / dist) * pull * 0.6;
+    }
+    it.vy += 0.04; // light gravity
+    it.vx *= 0.98;
+    it.x += it.vx;
+    it.y += it.vy;
+
+    if (it.x < it.r) { it.x = it.r; it.vx *= -0.5; }
+    if (it.x > W - it.r) { it.x = W - it.r; it.vx *= -0.5; }
+
+    // catch
+    if (it.y + it.r > player.y - 8 && it.y < player.y + player.h && Math.abs(it.x - player.x) < player.w / 2 + it.r * 0.4) {
+      if (it.isOrb) {
+        score += 16;
+      } else {
+        alive = false;
+      }
+      items.splice(i, 1);
+      continue;
+    }
+    if (it.y > H + 20) items.splice(i, 1);
+  }
+
+  if (Math.floor(score) > best) {
+    best = Math.floor(score);
+    localStorage.setItem('magnet-catch-best', String(best));
+  }
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // ground
+  ctx.strokeStyle = 'rgba(96,165,250,0.25)';
+  ctx.beginPath();
+  ctx.moveTo(0, H - 18);
+  ctx.lineTo(W, H - 18);
+  ctx.stroke();
+
+  for (const it of items) {
+    ctx.fillStyle = it.isOrb ? '#6ee7b7' : '#f87171';
+    ctx.shadowColor = it.isOrb ? '#6ee7b7' : '#f87171';
+    ctx.shadowBlur = it.isOrb ? 10 : 8;
+    ctx.beginPath();
+    ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // player basket
+  ctx.fillStyle = alive ? (magnetOn ? '#fbbf24' : '#60a5fa') : '#555';
+  ctx.shadowColor = alive ? (magnetOn ? '#fbbf24' : '#60a5fa') : '#000';
+  ctx.shadowBlur = alive ? 14 : 0;
+  ctx.beginPath();
+  ctx.roundRect(player.x - player.w / 2, player.y, player.w, player.h, 6);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // magnet field indicator
+  if (magnetOn && alive) {
+    ctx.strokeStyle = 'rgba(251,191,36,0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y + 4, 70, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+
+  // energy bar
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fillRect(16, 36, 100, 6);
+  ctx.fillStyle = magnetEnergy > 30 ? '#6ee7b7' : '#fbbf24';
+  ctx.fillRect(16, 36, magnetEnergy, 6);
+
+  hud.textContent = 'Magnet Catch — score ' + Math.floor(score) + ' — best ' + best + (alive ? '' : ' — hit, press R');
+}
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+reset();
+loop();
+</script>
+</body>
+</html>
