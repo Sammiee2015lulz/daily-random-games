@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flip Fall — 2026-12-06</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0e14; color: #d0d8e8; font-family: system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  canvas { background: linear-gradient(180deg, #121820, #0a0e14); border-radius: 12px; box-shadow: 0 0 40px #000a; max-width: 96vw; max-height: 80vh; }
+  #hud { position: fixed; top: 12px; left: 16px; font-size: 14px; }
+  #help { position: fixed; bottom: 12px; left: 16px; opacity: .75; font-size: 13px; max-width: 90vw; }
+</style>
+</head>
+<body>
+<div id="hud">Flip Fall</div>
+<div id="help">Space / Click flip gravity. Pass the gaps. Avoid the bars. R restart.</div>
+<canvas id="c" width="560" height="400"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const W = 560, H = 400;
+let best = Number(localStorage.getItem('flip-fall-best') || 0);
+let player, gravity, obstacles, score, alive, frame, nextSpawn;
+
+function reset() {
+  player = { x: 80, y: H / 2, vy: 0, size: 18 };
+  gravity = 0.28; // positive = down
+  obstacles = [];
+  score = 0;
+  alive = true;
+  frame = 0;
+  nextSpawn = 60;
+}
+function spawnObstacle() {
+  const gapH = 90 + Math.random() * 40;
+  const gapY = 40 + Math.random() * (H - gapH - 80);
+  obstacles.push({
+    x: W + 20,
+    gapY: gapY,
+    gapH: gapH,
+    w: 28,
+    passed: false,
+    speed: 2.2 + Math.min(score * 0.05, 1.5)
+  });
+}
+function flip() {
+  if (!alive) return;
+  gravity = -gravity;
+  player.vy = gravity * 2; // small kick
+}
+addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    flip();
+  }
+  if (e.key.toLowerCase() === 'r') reset();
+});
+canvas.addEventListener('pointerdown', flip);
+
+function update() {
+  if (!alive) return;
+  frame++;
+  player.vy += gravity;
+  player.vy = Math.max(-7, Math.min(7, player.vy));
+  player.y += player.vy;
+
+  // walls
+  if (player.y < player.size / 2 || player.y > H - player.size / 2) {
+    alive = false;
+  }
+
+  nextSpawn--;
+  if (nextSpawn <= 0) {
+    spawnObstacle();
+    nextSpawn = 70 - Math.min(score * 1.5, 30);
+  }
+
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.x -= o.speed;
+    // collision
+    if (player.x + player.size / 2 > o.x && player.x - player.size / 2 < o.x + o.w) {
+      if (player.y - player.size / 2 < o.gapY || player.y + player.size / 2 > o.gapY + o.gapH) {
+        alive = false;
+      }
+    }
+    // score
+    if (!o.passed && o.x + o.w < player.x) {
+      o.passed = true;
+      score++;
+    }
+    if (o.x + o.w < -10) obstacles.splice(i, 1);
+  }
+
+  if (score > best) {
+    best = score;
+    localStorage.setItem('flip-fall-best', String(best));
+  }
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // subtle grid
+  ctx.strokeStyle = 'rgba(80,100,140,0.08)';
+  for (let y = 0; y < H; y += 20) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // obstacles
+  for (const o of obstacles) {
+    ctx.fillStyle = '#f87171';
+    ctx.shadowColor = '#f87171';
+    ctx.shadowBlur = 6;
+    ctx.fillRect(o.x, 0, o.w, o.gapY);
+    ctx.fillRect(o.x, o.gapY + o.gapH, o.w, H - (o.gapY + o.gapH));
+    ctx.shadowBlur = 0;
+    // gap highlight
+    ctx.strokeStyle = 'rgba(110,231,183,0.3)';
+    ctx.strokeRect(o.x - 1, o.gapY, o.w + 2, o.gapH);
+  }
+
+  // player
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.vy * 0.08);
+  ctx.fillStyle = alive ? (gravity > 0 ? '#60a5fa' : '#fbbf24') : '#555';
+  ctx.shadowColor = alive ? (gravity > 0 ? '#60a5fa' : '#fbbf24') : '#000';
+  ctx.shadowBlur = alive ? 14 : 0;
+  ctx.fillRect(-player.size / 2, -player.size / 2, player.size, player.size);
+  ctx.restore();
+  ctx.shadowBlur = 0;
+
+  // gravity arrow hint
+  ctx.fillStyle = 'rgba(200,220,255,0.25)';
+  ctx.font = '12px system-ui';
+  ctx.fillText(gravity > 0 ? '▼ down' : '▲ up', 12, 28);
+
+  hud.textContent = 'Flip Fall — score ' + score + ' — best ' + best + (alive ? '' : ' — hit, press R');
+}
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+reset();
+loop();
+</script>
+</body>
+</html>
