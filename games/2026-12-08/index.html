@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Size Squeeze — 2026-12-08</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e0e8ff; font-family: system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  canvas { background: linear-gradient(180deg, #121820, #070b12); border-radius: 12px; box-shadow: 0 0 40px #000c; max-width: 96vw; max-height: 80vh; }
+  #hud { position: fixed; top: 12px; left: 16px; font-size: 14px; }
+  #help { position: fixed; bottom: 12px; left: 16px; opacity: .75; font-size: 13px; max-width: 90vw; }
+</style>
+</head>
+<body>
+<div id="hud">Size Squeeze</div>
+<div id="help">Arrow keys or WASD to move. Hold Space to shrink. Fit the gaps. Bigger size scores more. R restart.</div>
+<canvas id="c" width="560" height="400"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const W = 560, H = 400;
+let best = Number(localStorage.getItem('size-squeeze-best') || 0);
+let player, walls, score, alive, frame, keys = {}, nextSpawn, speed;
+
+function reset() {
+  player = { x: 90, y: H / 2, r: 18, targetR: 18 };
+  walls = [];
+  score = 0;
+  alive = true;
+  frame = 0;
+  nextSpawn = 40;
+  speed = 2.4;
+  spawnWall();
+}
+function spawnWall() {
+  const gapH = 55 + Math.random() * 70;
+  const gapY = 30 + Math.random() * (H - gapH - 60);
+  walls.push({
+    x: W + 30,
+    gapY: gapY,
+    gapH: gapH,
+    w: 22,
+    passed: false
+  });
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ' || k === 'spacebar') e.preventDefault();
+  if (k === 'r') reset();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function update() {
+  if (!alive) return;
+  frame++;
+  score += 0.04 * (player.r / 18);
+
+  // size control
+  const shrinking = !!(keys[' '] || keys['spacebar']);
+  player.targetR = shrinking ? 9 : 22;
+  player.r += (player.targetR - player.r) * 0.18;
+
+  // movement
+  const move = 3.6;
+  if (keys['arrowup'] || keys['w']) player.y -= move;
+  if (keys['arrowdown'] || keys['s']) player.y += move;
+  player.y = Math.max(player.r + 4, Math.min(H - player.r - 4, player.y));
+
+  nextSpawn--;
+  if (nextSpawn <= 0) {
+    spawnWall();
+    nextSpawn = Math.max(50, 85 - Math.min(score * 0.3, 30));
+  }
+  speed = 2.4 + Math.min(score * 0.015, 1.8);
+
+  for (let i = walls.length - 1; i >= 0; i--) {
+    const w = walls[i];
+    w.x -= speed;
+    // collision
+    if (player.x + player.r > w.x && player.x - player.r < w.x + w.w) {
+      if (player.y - player.r < w.gapY || player.y + player.r > w.gapY + w.gapH) {
+        alive = false;
+      }
+    }
+    // score
+    if (!w.passed && w.x + w.w < player.x) {
+      w.passed = true;
+      score += Math.round(player.r * 0.8);
+    }
+    if (w.x + w.w < -20) walls.splice(i, 1);
+  }
+
+  if (Math.floor(score) > best) {
+    best = Math.floor(score);
+    localStorage.setItem('size-squeeze-best', String(best));
+  }
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // subtle lines
+  ctx.strokeStyle = 'rgba(80,100,140,0.08)';
+  for (let y = 0; y < H; y += 20) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // walls
+  for (const w of walls) {
+    ctx.fillStyle = '#f87171';
+    ctx.shadowColor = '#f87171';
+    ctx.shadowBlur = 6;
+    ctx.fillRect(w.x, 0, w.w, w.gapY);
+    ctx.fillRect(w.x, w.gapY + w.gapH, w.w, H - (w.gapY + w.gapH));
+    ctx.shadowBlur = 0;
+    // gap glow
+    ctx.strokeStyle = 'rgba(110,231,183,0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(w.x - 1, w.gapY, w.w + 2, w.gapH);
+    ctx.lineWidth = 1;
+  }
+
+  // player
+  const shrinking = player.r < 15;
+  ctx.fillStyle = alive ? (shrinking ? '#fbbf24' : '#60a5fa') : '#555';
+  ctx.shadowColor = alive ? (shrinking ? '#fbbf24' : '#60a5fa') : '#000';
+  ctx.shadowBlur = alive ? 16 : 0;
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // size hint
+  ctx.fillStyle = 'rgba(200,220,255,0.3)';
+  ctx.font = '12px system-ui';
+  ctx.fillText(shrinking ? 'shrunk' : 'big', 12, 28);
+
+  hud.textContent = 'Size Squeeze — score ' + Math.floor(score) + ' — best ' + best + (alive ? '' : ' — hit, press R');
+}
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+reset();
+loop();
+</script>
+</body>
+</html>

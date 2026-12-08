@@ -2,12 +2,12 @@
 
 A tiny original browser game lands here every day.
 
-- Latest: [Pixel Nibble (2026-12-07)](games/2026-12-07/index.html)
+- Latest: [Size Squeeze (2026-12-08)](games/2026-12-08/index.html)
 
 Open the HTML file, or download it and open it in a browser.
 
-## Pixel Nibble
+## Size Squeeze
 
-Arrow keys or WASD to move. Eat the glowing dots. Don't hit walls or yourself. R restart.
+Arrow keys or WASD to move. Hold Space to shrink. Fit the gaps. Bigger size scores more. R restart.
 
-Previous: [Flip Fall (2026-12-06)](games/2026-12-06/index.html)
+Previous: [Pixel Nibble (2026-12-07)](games/2026-12-07/index.html)
