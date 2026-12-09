@@ -2,12 +2,12 @@
 
 A tiny original browser game lands here every day.
 
-- Latest: [Size Squeeze (2026-12-08)](games/2026-12-08/index.html)
+- Latest: [Gravity Flip (2026-12-09)](games/2026-12-09/index.html)
 
 Open the HTML file, or download it and open it in a browser.
 
-## Size Squeeze
+## Gravity Flip
 
-Arrow keys or WASD to move. Hold Space to shrink. Fit the gaps. Bigger size scores more. R restart.
+←→ or A/D to move. Space to flip gravity. Collect green orbs, avoid red spikes. R restart.
 
-Previous: [Pixel Nibble (2026-12-07)](games/2026-12-07/index.html)
+Previous: [Size Squeeze (2026-12-08)](games/2026-12-08/index.html)
