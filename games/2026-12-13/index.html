@@ -3,58 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orbital Drift — 2026-12-13</title>
+<title>Hue Cycle — 2026-12-13</title>
 <style>
   html, body { margin: 0; height: 100%; background: #070b12; color: #e0e8ff; font-family: system-ui, sans-serif; }
   body { display: grid; place-items: center; }
-  canvas { background: radial-gradient(circle at center, #1e293b 0%, #070b12 70%); border-radius: 12px; box-shadow: 0 0 40px #000c; max-width: 96vw; max-height: 80vh; }
+  canvas { background: radial-gradient(ellipse at center, #1a2332, #070b12); border-radius: 12px; box-shadow: 0 0 40px #000c; max-width: 96vw; max-height: 80vh; }
   #hud { position: fixed; top: 12px; left: 16px; font-size: 14px; }
   #help { position: fixed; bottom: 12px; left: 16px; opacity: .75; font-size: 13px; max-width: 90vw; }
 </style>
 </head>
 <body>
-<div id="hud">Orbital Drift</div>
-<div id="help">←→ or A/D change orbit radius. Space boosts speed. Collect green orbs, avoid red asteroids. R restart.</div>
-<canvas id="c" width="560" height="400"></canvas>
+<div id="hud">Hue Cycle</div>
+<div id="help">Arrows / WASD to move. Space to cycle hue. Collect matching orbs, avoid mismatched hazards. R restart.</div>
+<canvas id="c" width="520" height="480"></canvas>
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const hud = document.getElementById('hud');
-const W = 560, H = 400;
-const CX = W / 2, CY = H / 2;
-let best = Number(localStorage.getItem('orbital-drift-best') || 0);
-let player, orbs, asteroids, score, alive, frame, keys = {}, angle, radius, angSpeed, boost;
+const W = 520, H = 480;
+const COLORS = ['#f87171', '#6ee7b7', '#60a5fa']; // red, green, blue
+const NAMES = ['Red', 'Green', 'Blue'];
+let best = Number(localStorage.getItem('hue-cycle-best') || 0);
+let player, orbs, hazards, score, alive, frame, keys = {}, hue, cooldown;
 
 function reset() {
-  angle = 0;
-  radius = 90;
-  angSpeed = 0.035;
-  boost = 0;
-  player = { r: 10 };
+  player = { x: W / 2, y: H / 2, r: 12, vx: 0, vy: 0 };
   orbs = [];
-  asteroids = [];
+  hazards = [];
   score = 0;
   alive = true;
   frame = 0;
-  spawnOrb();
-  spawnAsteroid();
+  hue = 0;
+  cooldown = 0;
+  for (let i = 0; i < 6; i++) spawnOrb();
+  for (let i = 0; i < 3; i++) spawnHazard();
 }
 function spawnOrb() {
-  const a = Math.random() * Math.PI * 2;
-  const rad = 50 + Math.random() * 140;
-  orbs.push({ a, rad, r: 6, life: 300 });
+  orbs.push({
+    x: 40 + Math.random() * (W - 80),
+    y: 40 + Math.random() * (H - 80),
+    r: 6 + Math.random() * 3,
+    vx: (Math.random() - 0.5) * 0.6,
+    vy: (Math.random() - 0.5) * 0.6,
+    hue: Math.floor(Math.random() * 3)
+  });
 }
-function spawnAsteroid() {
-  const a = Math.random() * Math.PI * 2;
-  const rad = 50 + Math.random() * 140;
-  asteroids.push({ a, rad, r: 11, life: 280 });
+function spawnHazard() {
+  hazards.push({
+    x: 50 + Math.random() * (W - 100),
+    y: 50 + Math.random() * (H - 100),
+    r: 9 + Math.random() * 4,
+    vx: (Math.random() - 0.5) * 0.9,
+    vy: (Math.random() - 0.5) * 0.9,
+    hue: Math.floor(Math.random() * 3)
+  });
 }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   keys[k] = true;
   if (k === ' ' || k === 'spacebar') {
     e.preventDefault();
-    if (alive) boost = 40;
+    if (cooldown <= 0 && alive) {
+      hue = (hue + 1) % 3;
+      cooldown = 18;
+    }
   }
   if (k === 'r') reset();
 });
@@ -63,127 +75,105 @@ addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 function update() {
   if (!alive) return;
   frame++;
-  score += 0.05;
+  score += 0.04;
+  if (cooldown > 0) cooldown--;
 
-  // radius control
-  if (keys['arrowleft'] || keys['a']) radius -= 1.4;
-  if (keys['arrowright'] || keys['d']) radius += 1.4;
-  radius = Math.max(40, Math.min(170, radius));
+  if (keys['arrowleft'] || keys['a']) player.vx -= 0.5;
+  if (keys['arrowright'] || keys['d']) player.vx += 0.5;
+  if (keys['arrowup'] || keys['w']) player.vy -= 0.5;
+  if (keys['arrowdown'] || keys['s']) player.vy += 0.5;
+  player.vx *= 0.88;
+  player.vy *= 0.88;
+  player.x += player.vx;
+  player.y += player.vy;
 
-  // angle
-  const spd = angSpeed + (boost > 0 ? 0.045 : 0);
-  angle += spd;
-  if (boost > 0) boost--;
+  if (player.x < player.r) { player.x = player.r; player.vx *= -0.5; }
+  if (player.x > W - player.r) { player.x = W - player.r; player.vx *= -0.5; }
+  if (player.y < player.r) { player.y = player.r; player.vy *= -0.5; }
+  if (player.y > H - player.r) { player.y = H - player.r; player.vy *= -0.5; }
 
-  const px = CX + Math.cos(angle) * radius;
-  const py = CY + Math.sin(angle) * radius;
+  for (const o of orbs) {
+    o.x += o.vx;
+    o.y += o.vy;
+    o.vx *= 0.99;
+    o.vy *= 0.99;
+    if (o.x < o.r || o.x > W - o.r) o.vx *= -1;
+    if (o.y < o.r || o.y > H - o.r) o.vy *= -1;
+  }
+  for (const hz of hazards) {
+    hz.x += hz.vx;
+    hz.y += hz.vy;
+    hz.vx *= 0.995;
+    hz.vy *= 0.995;
+    if (hz.x < hz.r || hz.x > W - hz.r) hz.vx *= -1;
+    if (hz.y < hz.r || hz.y > H - hz.r) hz.vy *= -1;
+    if (hz.hue !== hue && Math.hypot(player.x - hz.x, player.y - hz.y) < player.r + hz.r - 1) {
+      alive = false;
+    }
+  }
+  if (frame % 220 === 0 && hazards.length < 5) spawnHazard();
 
-  // orbs
   for (let i = orbs.length - 1; i >= 0; i--) {
     const o = orbs[i];
-    o.life--;
-    const ox = CX + Math.cos(o.a) * o.rad;
-    const oy = CY + Math.sin(o.a) * o.rad;
-    if (Math.hypot(px - ox, py - oy) < player.r + o.r) {
-      score += 18;
+    if (o.hue === hue && Math.hypot(player.x - o.x, player.y - o.y) < player.r + o.r + 3) {
+      score += 22;
       orbs.splice(i, 1);
-    } else if (o.life <= 0) {
-      orbs.splice(i, 1);
+      spawnOrb();
     }
   }
-  if (frame % 70 === 0) spawnOrb();
-
-  // asteroids
-  for (let i = asteroids.length - 1; i >= 0; i--) {
-    const a = asteroids[i];
-    a.life--;
-    const ax = CX + Math.cos(a.a) * a.rad;
-    const ay = CY + Math.sin(a.a) * a.rad;
-    if (Math.hypot(px - ax, py - ay) < player.r + a.r - 2) {
-      alive = false;
-    } else if (a.life <= 0) {
-      asteroids.splice(i, 1);
-    }
-  }
-  if (frame % 95 === 0) spawnAsteroid();
-
-  angSpeed = 0.035 + Math.min(score * 0.00015, 0.025);
+  if (orbs.length < 5) spawnOrb();
 
   if (Math.floor(score) > best) {
     best = Math.floor(score);
-    localStorage.setItem('orbital-drift-best', String(best));
+    localStorage.setItem('hue-cycle-best', String(best));
   }
 }
 function draw() {
   ctx.clearRect(0, 0, W, H);
 
-  // orbit rings
-  ctx.strokeStyle = 'rgba(100,140,200,0.12)';
-  ctx.lineWidth = 1;
-  for (let r = 50; r <= 170; r += 30) {
+  ctx.fillStyle = hue === 0 ? 'rgba(248,113,113,0.04)' : hue === 1 ? 'rgba(110,231,183,0.04)' : 'rgba(96,165,250,0.04)';
+  ctx.fillRect(0, 0, W, H);
+
+  for (const hz of hazards) {
+    const bad = hz.hue !== hue;
+    ctx.globalAlpha = bad ? 1 : 0.4;
+    ctx.fillStyle = COLORS[hz.hue];
+    ctx.shadowColor = bad ? COLORS[hz.hue] : 'transparent';
+    ctx.shadowBlur = bad ? 8 : 0;
     ctx.beginPath();
-    ctx.arc(CX, CY, r, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
   }
 
-  // center planet
-  ctx.fillStyle = '#334155';
-  ctx.beginPath();
-  ctx.arc(CX, CY, 18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#475569';
-  ctx.beginPath();
-  ctx.arc(CX - 4, CY - 4, 6, 0, Math.PI * 2);
-  ctx.fill();
-
-  // orbs
   for (const o of orbs) {
-    const ox = CX + Math.cos(o.a) * o.rad;
-    const oy = CY + Math.sin(o.a) * o.rad;
-    ctx.fillStyle = '#6ee7b7';
-    ctx.shadowColor = '#6ee7b7';
-    ctx.shadowBlur = 10;
+    const good = o.hue === hue;
+    ctx.globalAlpha = good ? 1 : 0.55;
+    ctx.fillStyle = COLORS[o.hue];
+    ctx.shadowColor = COLORS[o.hue];
+    ctx.shadowBlur = good ? 12 : 4;
     ctx.beginPath();
-    ctx.arc(ox, oy, o.r, 0, Math.PI * 2);
+    ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
   }
 
-  // asteroids
-  for (const a of asteroids) {
-    const ax = CX + Math.cos(a.a) * a.rad;
-    const ay = CY + Math.sin(a.a) * a.rad;
-    ctx.fillStyle = '#f87171';
-    ctx.shadowColor = '#f87171';
-    ctx.shadowBlur = 6;
-    ctx.beginPath();
-    ctx.arc(ax, ay, a.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-  }
-
-  // player
-  const px = CX + Math.cos(angle) * radius;
-  const py = CY + Math.sin(angle) * radius;
-  const boosting = boost > 0;
-  ctx.fillStyle = alive ? (boosting ? '#fbbf24' : '#60a5fa') : '#555';
-  ctx.shadowColor = alive ? (boosting ? '#fbbf24' : '#60a5fa') : '#000';
-  ctx.shadowBlur = alive ? 14 : 0;
+  ctx.fillStyle = alive ? COLORS[hue] : '#555';
+  ctx.shadowColor = alive ? COLORS[hue] : '#000';
+  ctx.shadowBlur = alive ? 16 : 0;
   ctx.beginPath();
-  ctx.arc(px, py, player.r, 0, Math.PI * 2);
+  ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
   ctx.fill();
   ctx.shadowBlur = 0;
 
-  // trail hint
-  if (alive) {
-    ctx.strokeStyle = boosting ? 'rgba(251,191,36,0.3)' : 'rgba(96,165,250,0.25)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(CX, CY, radius, angle - 0.4, angle);
-    ctx.stroke();
+  if (cooldown > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(player.x - 14, player.y - player.r - 8, 28 * (1 - cooldown / 18), 3);
   }
 
-  hud.textContent = 'Orbital Drift — score ' + Math.floor(score) + ' — best ' + best + (alive ? '' : ' — hit, press R');
+  hud.textContent = 'Hue Cycle — ' + NAMES[hue] + ' — score ' + Math.floor(score) + ' — best ' + best + (alive ? '' : ' — hit, press R');
 }
 function loop() {
   update();
