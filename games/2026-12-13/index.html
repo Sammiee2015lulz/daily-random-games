@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbital Drift — 2026-12-13</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e0e8ff; font-family: system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  canvas { background: radial-gradient(circle at center, #1e293b 0%, #070b12 70%); border-radius: 12px; box-shadow: 0 0 40px #000c; max-width: 96vw; max-height: 80vh; }
+  #hud { position: fixed; top: 12px; left: 16px; font-size: 14px; }
+  #help { position: fixed; bottom: 12px; left: 16px; opacity: .75; font-size: 13px; max-width: 90vw; }
+</style>
+</head>
+<body>
+<div id="hud">Orbital Drift</div>
+<div id="help">←→ or A/D change orbit radius. Space boosts speed. Collect green orbs, avoid red asteroids. R restart.</div>
+<canvas id="c" width="560" height="400"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const W = 560, H = 400;
+const CX = W / 2, CY = H / 2;
+let best = Number(localStorage.getItem('orbital-drift-best') || 0);
+let player, orbs, asteroids, score, alive, frame, keys = {}, angle, radius, angSpeed, boost;
+
+function reset() {
+  angle = 0;
+  radius = 90;
+  angSpeed = 0.035;
+  boost = 0;
+  player = { r: 10 };
+  orbs = [];
+  asteroids = [];
+  score = 0;
+  alive = true;
+  frame = 0;
+  spawnOrb();
+  spawnAsteroid();
+}
+function spawnOrb() {
+  const a = Math.random() * Math.PI * 2;
+  const rad = 50 + Math.random() * 140;
+  orbs.push({ a, rad, r: 6, life: 300 });
+}
+function spawnAsteroid() {
+  const a = Math.random() * Math.PI * 2;
+  const rad = 50 + Math.random() * 140;
+  asteroids.push({ a, rad, r: 11, life: 280 });
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ' || k === 'spacebar') {
+    e.preventDefault();
+    if (alive) boost = 40;
+  }
+  if (k === 'r') reset();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function update() {
+  if (!alive) return;
+  frame++;
+  score += 0.05;
+
+  // radius control
+  if (keys['arrowleft'] || keys['a']) radius -= 1.4;
+  if (keys['arrowright'] || keys['d']) radius += 1.4;
+  radius = Math.max(40, Math.min(170, radius));
+
+  // angle
+  const spd = angSpeed + (boost > 0 ? 0.045 : 0);
+  angle += spd;
+  if (boost > 0) boost--;
+
+  const px = CX + Math.cos(angle) * radius;
+  const py = CY + Math.sin(angle) * radius;
+
+  // orbs
+  for (let i = orbs.length - 1; i >= 0; i--) {
+    const o = orbs[i];
+    o.life--;
+    const ox = CX + Math.cos(o.a) * o.rad;
+    const oy = CY + Math.sin(o.a) * o.rad;
+    if (Math.hypot(px - ox, py - oy) < player.r + o.r) {
+      score += 18;
+      orbs.splice(i, 1);
+    } else if (o.life <= 0) {
+      orbs.splice(i, 1);
+    }
+  }
+  if (frame % 70 === 0) spawnOrb();
+
+  // asteroids
+  for (let i = asteroids.length - 1; i >= 0; i--) {
+    const a = asteroids[i];
+    a.life--;
+    const ax = CX + Math.cos(a.a) * a.rad;
+    const ay = CY + Math.sin(a.a) * a.rad;
+    if (Math.hypot(px - ax, py - ay) < player.r + a.r - 2) {
+      alive = false;
+    } else if (a.life <= 0) {
+      asteroids.splice(i, 1);
+    }
+  }
+  if (frame % 95 === 0) spawnAsteroid();
+
+  angSpeed = 0.035 + Math.min(score * 0.00015, 0.025);
+
+  if (Math.floor(score) > best) {
+    best = Math.floor(score);
+    localStorage.setItem('orbital-drift-best', String(best));
+  }
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // orbit rings
+  ctx.strokeStyle = 'rgba(100,140,200,0.12)';
+  ctx.lineWidth = 1;
+  for (let r = 50; r <= 170; r += 30) {
+    ctx.beginPath();
+    ctx.arc(CX, CY, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // center planet
+  ctx.fillStyle = '#334155';
+  ctx.beginPath();
+  ctx.arc(CX, CY, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.arc(CX - 4, CY - 4, 6, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+  // orbs
+  for (const o of orbs) {
+    const ox = CX + Math.cos(o.a) * o.rad;
+    const oy = CY + Math.sin(o.a) * o.rad;
+    ctx.fillStyle = '#6ee7b7';
+    ctx.shadowColor = '#6ee7b7';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(ox, oy, o.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // asteroids
+  for (const a of asteroids) {
+    const ax = CX + Math.cos(a.a) * a.rad;
+    const ay = CY + Math.sin(a.a) * a.rad;
+    ctx.fillStyle = '#f87171';
+    ctx.shadowColor = '#f87171';
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.arc(ax, ay, a.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // player
+  const px = CX + Math.cos(angle) * radius;
+  const py = CY + Math.sin(angle) * radius;
+  const boosting = boost > 0;
+  ctx.fillStyle = alive ? (boosting ? '#fbbf24' : '#60a5fa') : '#555';
+  ctx.shadowColor = alive ? (boosting ? '#fbbf24' : '#60a5fa') : '#000';
+  ctx.shadowBlur = alive ? 14 : 0;
+  ctx.beginPath();
+  ctx.arc(px, py, player.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // trail hint
+  if (alive) {
+    ctx.strokeStyle = boosting ? 'rgba(251,191,36,0.3)' : 'rgba(96,165,250,0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(CX, CY, radius, angle - 0.4, angle);
+    ctx.stroke();
+  }
+
+  hud.textContent = 'Orbital Drift — score ' + Math.floor(score) + ' — best ' + best + (alive ? '' : ' — hit, press R');
+}
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+reset();
+loop();
+</script>
+</body>
+</html>
