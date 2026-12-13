@@ -10,4 +10,4 @@ Open the HTML file, or download it and open it in a browser.
 
 Arrows / WASD to move. Space to cycle hue. Collect matching orbs, avoid mismatched hazards. R restart.
 
-Previous: [Orbital Drift (2026-12-13)](games/2026-12-13/index.html)
+Previous: [Gravity Flip (2026-12-12)](games/2026-12-12/index.html)
